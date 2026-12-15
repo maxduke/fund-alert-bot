@@ -52,12 +52,12 @@ class FakeAkshare:
             {"item": ["基金代码", "基金类型"], "value": ["110026", "指数型-股票"]}
         )
 
-    def stock_zh_index_daily_em(self, **kwargs: Any) -> pd.DataFrame:
-        self.calls.append(("stock_zh_index_daily_em", kwargs))
+    def index_zh_daily_em(self, **kwargs: Any) -> pd.DataFrame:
+        self.calls.append(("index_zh_daily_em", kwargs))
         return _english_price_history()
 
-    def stock_zh_a_hist(self, **kwargs: Any) -> pd.DataFrame:
-        self.calls.append(("stock_zh_a_hist", kwargs))
+    def stock_zh_a_hist_em(self, **kwargs: Any) -> pd.DataFrame:
+        self.calls.append(("stock_zh_a_hist_em", kwargs))
         return _price_history()
 
     def fund_etf_hist_sina(self, **kwargs: Any) -> pd.DataFrame:
@@ -209,9 +209,7 @@ def test_fund_type_uses_single_symbol_xueqiu_metadata_request() -> None:
     provider = AkshareMarketDataProvider(ak_module=fake_ak, retry_delay_seconds=0)
 
     assert provider.get_fund_type("110026") == "指数型-股票"
-    assert fake_ak.calls == [
-        ("fund_individual_basic_info_xq", {"symbol": "110026", "timeout": 10})
-    ]
+    assert fake_ak.calls == [("fund_individual_basic_info_xq", {"symbol": "110026"})]
     assert provider.request_counts() == {"xueqiu:metadata": 1}
 
 
@@ -428,7 +426,7 @@ def test_index_history_formats_exchange_symbol_and_normalizes() -> None:
 
     assert list(history.columns) == NORMALIZED_COLUMNS
     assert history["close"].tolist() == [2.2, 2.3]
-    assert fake_ak.calls == [("stock_zh_index_daily_em", {"symbol": "sz399006"})]
+    assert fake_ak.calls == [("index_zh_daily_em", {"symbol": "sz399006"})]
 
 
 def test_stock_history_uses_a_share_history_and_normalizes() -> None:
@@ -446,7 +444,7 @@ def test_stock_history_uses_a_share_history_and_normalizes() -> None:
     assert history["close"].tolist() == [1.2, 1.3]
     assert fake_ak.calls == [
         (
-            "stock_zh_a_hist",
+            "stock_zh_a_hist_em",
             {
                 "symbol": "300750",
                 "period": "daily",
@@ -1231,7 +1229,7 @@ def test_cached_invalid_nav_does_not_extend_eastmoney_cooldown(
 
     assert [name for name, _kwargs in fake_ak.calls] == [
         "fund_open_fund_info_em",
-        "stock_zh_index_daily_em",
+        "index_zh_daily_em",
     ]
 
 
@@ -1278,7 +1276,7 @@ def test_sina_fallback_normalization_does_not_extend_eastmoney_cooldown(
         "fund_etf_hist_em",
         "fund_etf_hist_sina",
         "fund_etf_hist_sina",
-        "stock_zh_index_daily_em",
+        "index_zh_daily_em",
     ]
 
 

@@ -616,7 +616,7 @@ def test_akshare_provider_cache_prefix_and_nav_retry_fixes(
                 }
             )
 
-        def stock_zh_a_hist(self, **kwargs: Any) -> pd.DataFrame:
+        def stock_zh_a_hist_em(self, **kwargs: Any) -> pd.DataFrame:
             self.stock_symbols.append(str(kwargs["symbol"]))
             return self.fund_etf_hist_em(**kwargs)
 
@@ -699,7 +699,7 @@ def test_calendar_recovers_after_failure_cooldown(
             self.calls = 0
             self.fail = True
 
-        def tool_trade_date_hist_sina(self) -> pd.DataFrame:
+        def calendar_trade_date_hist_sina(self) -> pd.DataFrame:
             self.calls += 1
             if self.fail:
                 raise RuntimeError("temporary outage")

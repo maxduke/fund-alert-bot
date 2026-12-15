@@ -336,7 +336,7 @@ Bot 启动时会注册命令菜单；在 Telegram 输入 `/` 即可看到可用�
 ### 可选的付费东方财富代理
 
 东方财富接口可能严格限流。镜像已固定包含
-[`akshare-proxy-patch==0.5.0`](https://github.com/HelloYie/akshare-proxy-patch)，
+[`akshare-proxy-patch==0.5.1`](https://github.com/HelloYie/akshare-proxy-patch)，
 但默认关闭。只有购买代理服务并拿到 Token
 后才启用：
 
@@ -407,7 +407,7 @@ BOT_IMAGE_TAG=sha-0123456789abcdef0123456789abcdef01234567
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --constraint constraints.txt `
-  editables==0.6 hatchling==1.32.4 setuptools==84.0.0 wheel==0.48.0
+  editables==0.6 hatchling==1.32.4 setuptools==84.2.1 wheel==0.48.0
 python -m pip install --no-build-isolation --constraint constraints.txt -e ".[dev]"
 Copy-Item .env.example .env
 # 编辑 .env，替换 Telegram Token 和允许的用户 ID。

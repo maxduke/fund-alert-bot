@@ -379,7 +379,6 @@ class AkshareMarketDataProvider(MarketDataProvider):
             self._akshare.fund_individual_basic_info_xq,
             request_kind="xueqiu:metadata",
             symbol=_strip_exchange_prefix(symbol),
-            timeout=10,
         )
         if frame.empty or not {"item", "value"}.issubset(frame.columns):
             raise EmptyMarketDataError("Fund metadata is empty or malformed.")
@@ -576,7 +575,7 @@ class AkshareMarketDataProvider(MarketDataProvider):
         if asset_type is AssetType.CN_INDEX:
             return (
                 self._call_eastmoney_with_retry(
-                    ak_module.stock_zh_index_daily_em,
+                    ak_module.index_zh_daily_em,
                     symbol=_format_cn_index_symbol(instrument.symbol),
                 ),
                 "akshare",
@@ -592,7 +591,7 @@ class AkshareMarketDataProvider(MarketDataProvider):
         if asset_type is AssetType.CN_STOCK:
             return (
                 self._call_eastmoney_with_retry(
-                    ak_module.stock_zh_a_hist,
+                    ak_module.stock_zh_a_hist_em,
                     symbol=_strip_exchange_prefix(instrument.symbol),
                     period="daily",
                     start_date=start,
