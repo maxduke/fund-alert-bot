@@ -15,7 +15,7 @@ from unittest.mock import patch
 import akshare
 import curl_cffi
 import pandas as pd
-from py_mini_racer import py_mini_racer
+from py_mini_racer import MiniRacer
 from telegram.ext import Application, ApplicationBuilder
 from telegram.request import BaseRequest
 
@@ -53,7 +53,7 @@ def smoke() -> None:
     assert akshare.__version__
     assert curl_cffi.__version__
     assert pd.Series([1, 2, 3]).sum() == 6
-    engine = py_mini_racer.MiniRacer()
+    engine = MiniRacer()
     assert engine.eval("1 + 1") == 2
     events = []
     scheduler = create_scheduler(timezone="Asia/Shanghai")

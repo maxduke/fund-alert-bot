@@ -348,7 +348,7 @@ Optional notification channel configuration:
 ### Optional paid Eastmoney proxy
 
 Eastmoney-backed AKShare endpoints can be rate-limited. The image includes the
-pinned [`akshare-proxy-patch==0.5.0`](https://github.com/HelloYie/akshare-proxy-patch),
+pinned [`akshare-proxy-patch==0.5.1`](https://github.com/HelloYie/akshare-proxy-patch),
 but it is disabled by default.
 Enable it only after purchasing a token from the proxy service:
 
@@ -434,7 +434,7 @@ The local development flow is:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --constraint constraints.txt `
-  editables==0.6 hatchling==1.32.4 setuptools==84.0.0 wheel==0.48.0
+  editables==0.6 hatchling==1.32.4 setuptools==84.2.1 wheel==0.48.0
 python -m pip install --no-build-isolation --constraint constraints.txt -e ".[dev]"
 ```
 

@@ -21,7 +21,7 @@ class FakeAkshareCalendar:
         self.error = error
         self.calls = 0
 
-    def tool_trade_date_hist_sina(self) -> Any:
+    def calendar_trade_date_hist_sina(self) -> Any:
         self.calls += 1
         if self.error is not None:
             raise self.error
@@ -162,7 +162,7 @@ def test_calendar_refreshes_when_cached_coverage_ends() -> None:
         def __init__(self) -> None:
             self.calls = 0
 
-        def tool_trade_date_hist_sina(self) -> pd.DataFrame:
+        def calendar_trade_date_hist_sina(self) -> pd.DataFrame:
             self.calls += 1
             end_date = "2024-01-05" if self.calls > 1 else "2024-01-04"
             return pd.DataFrame({"trade_date": ["2024-01-02", end_date]})

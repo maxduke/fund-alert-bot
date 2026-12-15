@@ -113,7 +113,7 @@ class CNMarketCalendar:
             self._coverage_refresh_failed_at = None
 
         try:
-            raw_data = self._akshare.tool_trade_date_hist_sina()
+            raw_data = self._akshare.calendar_trade_date_hist_sina()
             trade_days = _extract_trade_days(raw_data)
         except Exception as exc:  # noqa: BLE001
             LOGGER.warning(
