@@ -98,7 +98,7 @@ six==1.17.0
     # via html5lib
 soupsieve==4.1.5
     # via beautifulsoup4
-tomlkit==0.15.1
+tomlkit==0.15.3
     # via hatchling
 trove-classifiers==2026.9.21.13
     # via hatchling
