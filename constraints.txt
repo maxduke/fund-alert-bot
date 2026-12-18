@@ -112,7 +112,7 @@ tzdata==2026.6
     # via python-dateutil
 tzlocal==5.4.5
     # via apscheduler
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   akshare
     #   requests
