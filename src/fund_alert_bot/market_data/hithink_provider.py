@@ -14,7 +14,9 @@ import pandas as pd
 import requests
 
 from fund_alert_bot.market_data._common import (
-    _CACHE_MAX_ENTRIES,
+    _CACHE_MAX_ENTRIES as _DEFAULT_CACHE_MAX_ENTRIES,
+)
+from fund_alert_bot.market_data._common import (
     _CN_TIMEZONE,
     BaseMarketDataProvider,
     cn_today,
@@ -62,6 +64,7 @@ _NAV_RANGES: tuple[tuple[str, int], ...] = (
     ("fyear", 1825),
 )
 LOGGER = logging.getLogger(__name__)
+_CACHE_MAX_ENTRIES = _DEFAULT_CACHE_MAX_ENTRIES
 
 
 class HithinkMarketDataProvider(BaseMarketDataProvider, MarketDataProvider):
@@ -141,6 +144,9 @@ class HithinkMarketDataProvider(BaseMarketDataProvider, MarketDataProvider):
         self._fund_nav_cache_ttl_seconds = fund_nav_cache_ttl_seconds
         self._fund_nav_cache: dict[tuple[str, str], tuple[float, pd.DataFrame]] = {}
         self._daily_limited_on: date | None = None
+
+    def _cache_max_entries(self) -> int:
+        return _CACHE_MAX_ENTRIES
 
     def expected_history_source(
         self,
@@ -474,7 +480,7 @@ class HithinkMarketDataProvider(BaseMarketDataProvider, MarketDataProvider):
                 time.monotonic(),
                 normalized.copy(deep=True),
             )
-            if len(self._fund_nav_cache) > _CACHE_MAX_ENTRIES:
+            if len(self._fund_nav_cache) > self._cache_max_entries():
                 self._fund_nav_cache.pop(next(iter(self._fund_nav_cache)))
         return normalized
 

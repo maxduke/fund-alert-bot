@@ -1209,3 +1209,33 @@ def test_switch_back_to_akshare_replaces_unadjusted_etf_stock_index_caches(
             assert [row["date"] for row in stored] == dates
 
     assert provider.request_counts()["eastmoney:history"] == 3
+
+
+def test_hithink_cache_max_entries_monkeypatch_bounds_shared_caches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hithink_module, "_CACHE_MAX_ENTRIES", 1)
+
+    def http_get(url: str, **kwargs: Any) -> FakeResponse:
+        del url
+        return _etf_history_response(kwargs["params"]["thscode"])
+
+    provider = HithinkMarketDataProvider(
+        api_key="k",
+        retry_delay_seconds=0,
+        today_factory=lambda: date(2026, 12, 20),
+        http_get=http_get,
+    )
+    provider.get_history(
+        Instrument("510300", "CSI 300 ETF", AssetType.CN_ETF),
+        "2026-12-17",
+        "2026-12-18",
+        price_basis=PriceBasis.QFQ,
+    )
+    provider.get_history(
+        Instrument("588000", "STAR 50 ETF", AssetType.CN_ETF),
+        "2026-12-17",
+        "2026-12-18",
+        price_basis=PriceBasis.QFQ,
+    )
+    assert len(provider._history_cache) == 1
