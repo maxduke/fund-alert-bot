@@ -218,13 +218,23 @@ def run() -> None:
         post_shutdown=stop_scheduler,
     )
 
+    if settings.market_data_provider == "hithink":
+        provider_log = (
+            f"Hithink retries {settings.hithink_retries}, "
+            f"Hithink timeout {settings.hithink_timeout_seconds}s"
+        )
+    else:
+        retry_budget = 1 if proxy_active else settings.akshare_retries
+        provider_log = (
+            f"paid Eastmoney proxy {proxy_active}, "
+            f"Eastmoney retry budget {retry_budget}"
+        )
     LOGGER.info(
         "fund-alert-bot starting with SQLite database at %s, "
         "%d allowed Telegram users, before-close realtime check %s %s, "
         "after-close check %s %s, DCA reminder check %s %s, "
         "fund NAV processing %s %s, language %s, market data provider %s, "
-        "paid Eastmoney proxy %s, Eastmoney retry budget %s, "
-        "history cache TTL %ss",
+        "%s, history cache TTL %ss",
         settings.sqlite_path,
         len(settings.telegram_allowed_user_ids),
         settings.before_close_check_time,
@@ -237,8 +247,7 @@ def run() -> None:
         settings.timezone,
         settings.bot_language,
         settings.market_data_provider,
-        proxy_active,
-        1 if proxy_active else settings.akshare_retries,
+        provider_log,
         settings.akshare_history_cache_ttl_seconds,
     )
 

@@ -3,8 +3,27 @@
 
 from __future__ import annotations
 
+import re
+
 SUPPORTED_LANGUAGES = frozenset({"en", "zh-CN"})
 _language = "en"
+_CHECKED_RULE_RE = re.compile(
+    r"^Checked (\d+) (drawdown_from_high|profit_reminder|dca_reminder) rule\(s\)\.$"
+)
+_CHECKED_RULE_LABELS = {
+    "drawdown_from_high": "普通回撤",
+    "profit_reminder": "涨幅提醒",
+    "dca_reminder": "定投提醒",
+}
+_PRICE_VS_MA_RE = re.compile(r"^Price vs (MA\d+): (.+)$")
+_MA_SLOPE_RE = re.compile(
+    r"^(MA\d+) (\d+)-session slope: (rising|falling|flat) \((.+)\)$"
+)
+_MA_SLOPE_DIRECTIONS = {"rising": "上升", "falling": "下降", "flat": "走平"}
+_MA_UNAVAILABLE_RE = re.compile(r"^(MA\d+): unavailable \(insufficient history\)$")
+_MA_SLOPE_UNAVAILABLE_RE = re.compile(
+    r"^(MA\d+) slope: unavailable \(insufficient history\)$"
+)
 
 # The bot is a single-user, single-language process. Phrase replacement keeps
 # rule evaluation and persisted alert identities independent from presentation.
@@ -227,6 +246,8 @@ _EN_TO_ZH = {
     "SKIPPED (this cycle)": "已跳过（本周期）",
     "; deferred today": "；今天已顺延提醒",
     "percentage points": "个百分点",
+    "Data:": "数据：",
+    "qfq close": "前复权收盘",
     "data unavailable": "数据不可用",
     "insufficient history": "历史数据不足",
     "Confirm pair + domestic calendar": "确认配对及境内估值日历",
@@ -723,6 +744,8 @@ _DYNAMIC_PREFIXES = (
     "No eligible plan reminder containing these tiers was found on ",
 )
 _LABEL_VALUE_SUFFIXES = {
+    "Data:": ("qfq close",),
+    "Distance to next level:": ("percentage points",),
     "Gross amount:": ("RMB",),
     "Lookback:": ("calendar days", "days"),
     "Position value:": (
@@ -858,6 +881,35 @@ def _localize_line(line: str) -> str:
         return decoration + replacements[content]
 
     if _language == "zh-CN":
+        checked_match = _CHECKED_RULE_RE.match(content)
+        if checked_match is not None:
+            count, rule_type = checked_match.groups()
+            return (
+                decoration + f"已检查 {count} 条{_CHECKED_RULE_LABELS[rule_type]}规则。"
+            )
+        price_vs_ma_match = _PRICE_VS_MA_RE.match(content)
+        if price_vs_ma_match is not None:
+            label, value = price_vs_ma_match.groups()
+            return decoration + f"价格相对 {label}：{value}"
+        ma_slope_match = _MA_SLOPE_RE.match(content)
+        if ma_slope_match is not None:
+            label, window, direction, value = ma_slope_match.groups()
+            return (
+                decoration
+                + f"{label} {window} 个交易日斜率："
+                + f"{_MA_SLOPE_DIRECTIONS[direction]} ({value})"
+            )
+        ma_unavailable_match = _MA_UNAVAILABLE_RE.match(content)
+        if ma_unavailable_match is not None:
+            return (
+                decoration + f"{ma_unavailable_match.group(1)}：不可用（历史数据不足）"
+            )
+        ma_slope_unavailable_match = _MA_SLOPE_UNAVAILABLE_RE.match(content)
+        if ma_slope_unavailable_match is not None:
+            return (
+                decoration
+                + f"{ma_slope_unavailable_match.group(1)} 斜率：不可用（历史数据不足）"
+            )
         if content.startswith("Position cycle unavailable — rerun "):
             return (
                 decoration

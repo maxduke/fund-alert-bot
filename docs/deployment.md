@@ -168,7 +168,7 @@ balance. It installs the patch only for a valid positive balance. A zero,
 invalid, or unverifiable balance leaves the patch disabled, uses direct data
 sources, and sends a warning through the enabled notification channels;
 recharge or fix the token and restart the container. The container already includes the pinned
-[`akshare-proxy-patch==0.5.0`](https://github.com/HelloYie/akshare-proxy-patch);
+[`akshare-proxy-patch==0.5.1`](https://github.com/HelloYie/akshare-proxy-patch);
 no runtime `pip install` is needed. The vendor's balance endpoint is currently
 HTTP-only: setting `AKSHARE_PROXY_ENABLED=true` sends the reusable token in a
 plaintext URL that may be visible to network intermediaries and provider/access
