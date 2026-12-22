@@ -400,16 +400,55 @@ def test_stock_and_index_history_and_qfq_rejection() -> None:
     assert len(calls) == 3
 
 
-def test_realtime_quote_uses_sina_with_per_symbol_cooldown() -> None:
+def _tencent_quote_response(
+    var_symbol: str = "sh510300",
+    *,
+    bare_symbol: str = "510300",
+    price: str = "4.04",
+    prev_close: str = "4.06",
+    lots: str = "5000",
+    timestamp: str = "20261222145008",
+    summary: str = "4.04/5000/2020000",
+    amount_wan: str = "202",
+) -> FakeResponse:
+    fields = [""] * 40
+    fields[0] = "1" if var_symbol.startswith("sh") else "51"
+    fields[1] = "沪深300ETF"
+    fields[2] = bare_symbol
+    fields[3] = price
+    fields[4] = prev_close
+    fields[5] = "4.05"
+    fields[6] = lots
+    fields[30] = timestamp
+    fields[35] = summary
+    fields[37] = amount_wan
+    payload = f'v_{var_symbol}="{"~".join(fields)}";\n'.encode("gb18030")
+    return FakeResponse(content=payload)
+
+
+def test_realtime_quote_uses_tencent_with_per_symbol_cooldown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     calls: list[str] = []
 
     def http_get(url: str, **kwargs: Any) -> FakeResponse:
         del kwargs
         calls.append(url)
         assert "fuyao.aicubes.cn" not in url
+        assert "sinajs.cn" not in url
         if "sh588000" in url:
-            raise requests.RequestException("network error")
-        return _sina_quote_response("sh510300")
+            raise requests.RequestException("boom-timeout")
+        if "sz159915" in url:
+            return _tencent_quote_response(
+                "sz159915",
+                bare_symbol="159915",
+                price="2.300",
+                prev_close="2.381",
+                lots="1000",
+                summary="invalid",
+                amount_wan="230",
+            )
+        return _tencent_quote_response("sh510300")
 
     provider = HithinkMarketDataProvider(
         api_key="k",
@@ -420,16 +459,93 @@ def test_realtime_quote_uses_sina_with_per_symbol_cooldown() -> None:
     quote = provider.get_etf_realtime_quote(
         Instrument("510300", "ETF", AssetType.CN_ETF)
     )
-    assert quote.source == "sina_fallback"
+    assert calls[0] == "https://qt.gtimg.cn/q=sh510300"
+    assert quote.source == "tencent"
     assert quote.price == 4.04
-    assert quote.fetched_at == datetime(2026, 12, 21, 14, 50, 8, tzinfo=_CN_TZ)
+    assert quote.previous_close == 4.06
+    assert quote.volume == 500000.0
+    assert quote.amount == 2020000.0
+    assert quote.fetched_at == datetime(2026, 12, 22, 14, 50, 8, tzinfo=_CN_TZ)
 
-    # Failing symbol cools down independently without blocking healthy symbols.
-    with pytest.raises(MarketDataFetchError, match="Sina realtime"):
-        provider.get_etf_realtime_quote(Instrument("588000", "ETF", AssetType.CN_ETF))
+    # Falls back to field 37 (万元) when field 35 does not contain 3 slash parts.
+    fallback_quote = provider.get_etf_realtime_quote(
+        Instrument("159915", "ETF", AssetType.CN_ETF)
+    )
+    assert fallback_quote.volume == 100000.0
+    assert fallback_quote.amount == 2300000.0
+
+    # get_latest tags Tencent realtime quotes cleanly.
+    latest = provider.get_latest(Instrument("510300", "ETF", AssetType.CN_ETF))
+    assert latest is not None
+    assert latest["source"] == "tencent_realtime"
+
+    # Reject mismatched bare symbols and incomplete payloads.
+    from fund_alert_bot.market_data._common import parse_tencent_etf_quote
+
+    with pytest.raises(ValueError, match="bare symbol"):
+        parse_tencent_etf_quote(
+            _tencent_quote_response("sh510300", bare_symbol="588000"),
+            "510300",
+        )
+    with pytest.raises(ValueError, match="incomplete"):
+        parse_tencent_etf_quote(
+            FakeResponse(content=b'v_sh510300="1~ETF~510300~4.04";\n'),
+            "510300",
+        )
+    with pytest.raises(ValueError, match="symbol does not match"):
+        parse_tencent_etf_quote(_tencent_quote_response("sh588000"), "510300")
+
+    # evaluate_drawdown_plan_realtime accepts source="tencent".
+    config = DrawdownPlanConfig(
+        investment_fund_symbol="000051",
+        lookback_days=30,
+        tiers=(DrawdownTier(drawdown=0.05, amount=1000, key="0.05"),),
+        sma_window=250,
+        sma_slope_window=20,
+        rearm_margin=0.02,
+    )
+    history = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-18", "2026-12-21"]),
+            "open": [4.30, 4.10],
+            "high": [4.35, 4.12],
+            "low": [4.25, 4.02],
+            "close": [4.30, 4.06],
+            "volume": [1000.0, 1000.0],
+            "amount": [4300.0, 4060.0],
+            "source": ["hithink", "hithink"],
+        }
+    )
+    history.attrs.update(
+        {
+            "symbol": "510300",
+            "source": "hithink",
+            "price_basis": "qfq",
+            "frequency": "daily",
+        }
+    )
+    confirmed = evaluate_drawdown_plan(
+        history, config, reference_symbol="510300", expected_date=date(2026, 12, 21)
+    )
+    realtime = evaluate_drawdown_plan_realtime(
+        confirmed,
+        config,
+        quote,
+        reference_symbol="510300",
+        market_date=date(2026, 12, 22),
+    )
+    assert realtime.source == "tencent"
+
+    # Failing symbol logs underlying error and cools down independently.
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(MarketDataFetchError, match="Tencent realtime"):
+            provider.get_etf_realtime_quote(
+                Instrument("588000", "ETF", AssetType.CN_ETF)
+            )
+    assert "boom-timeout" in caplog.text
     with pytest.raises(MarketDataFetchError, match="retry suppressed"):
         provider.get_etf_realtime_quote(Instrument("588000", "ETF", AssetType.CN_ETF))
-    assert calls.count("https://hq.sinajs.cn/list=sh588000") == 1
+    assert calls.count("https://qt.gtimg.cn/q=sh588000") == 1
 
 
 def test_fund_type_and_index_valuation_delegate_to_existing_helpers(

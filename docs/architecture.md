@@ -33,10 +33,10 @@ normalizing it into pandas data frames or simple internal records.
 
 When Hithink is enabled, it serves ETF `qfq` daily history, feeder-fund unit
 NAV, unadjusted A-share stock history, and exchange-listed CN index history.
-Intraday ETF pre-alerts continue to use Sina (real exchange quote timestamp),
-unadjusted ETF daily history delegates to Sina, trading calendars stay on Sina,
-index valuations stay on CSI official XLS files, and fund-type metadata stays
-on Xueqiu. Switching provider sources atomically replaces cached
+Intraday ETF pre-alerts use Tencent (`qt.gtimg.cn`, real exchange quote
+timestamp), unadjusted ETF daily history delegates to Sina, trading calendars
+stay on Sina, index valuations stay on CSI official XLS files, and fund-type
+metadata stays on Xueqiu. Switching provider sources atomically replaces cached
 `market_daily_history` rows for that series after a full-window refresh succeeds.
 
 Provider code should not evaluate alert rules. It should only fetch, normalize, and report data availability errors.
