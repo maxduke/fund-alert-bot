@@ -133,7 +133,7 @@ class AkshareMarketDataProvider(MarketDataProvider):
         asset_type: AssetType,
         price_basis: PriceBasis,
     ) -> str | None:
-        """Return the expected confirmed history source when provider-pinned."""
+        """Return the expected confirmed history source for cache isolation."""
 
         resolved_asset = self._resolve_asset_type(asset_type)
         resolved_basis = self._resolve_price_basis(price_basis)
@@ -144,6 +144,11 @@ class AkshareMarketDataProvider(MarketDataProvider):
             and resolved_basis is PriceBasis.UNADJUSTED
         ):
             return "akshare_eastmoney"
+        if (
+            resolved_asset in {AssetType.CN_ETF, AssetType.CN_STOCK, AssetType.CN_INDEX}
+            and resolved_basis is PriceBasis.UNADJUSTED
+        ):
+            return "akshare"
         return None
 
     def clear_caches(self) -> None:

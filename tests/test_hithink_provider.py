@@ -35,6 +35,7 @@ from fund_alert_bot.db import (
     write_transaction,
 )
 from fund_alert_bot.market_data import (
+    AkshareMarketDataProvider,
     AssetType,
     EmptyMarketDataError,
     FundNav,
@@ -950,3 +951,255 @@ def test_drawdown_plan_cache_isolation_and_trusted_nav_sources(tmp_path) -> None
         )
         assert result.no_data_skips == []
         assert len(result.notifications) == 1
+
+
+def test_source_switch_partial_history_preserves_existing_cache(tmp_path) -> None:
+    sqlite_path = tmp_path / "partial_switch.sqlite3"
+    instrument = Instrument("510300", "CSI 300 ETF", AssetType.CN_ETF)
+
+    def make_history(source: str, dates: list[str]) -> pd.DataFrame:
+        frame = pd.DataFrame(
+            {
+                "date": pd.to_datetime(dates),
+                "open": [4.0] * len(dates),
+                "high": [4.1] * len(dates),
+                "low": [3.9] * len(dates),
+                "close": [4.05] * len(dates),
+                "volume": [1000.0] * len(dates),
+                "amount": [4050.0] * len(dates),
+                "source": [source] * len(dates),
+            }
+        )
+        frame.attrs.update(
+            {
+                "symbol": "510300",
+                "source": source,
+                "price_basis": "qfq",
+                "frequency": "daily",
+            }
+        )
+        return frame
+
+    class PartialHithinkProvider:
+        def __init__(self, history: pd.DataFrame) -> None:
+            self._history = history
+
+        def expected_history_source(
+            self, asset_type: AssetType, price_basis: PriceBasis
+        ) -> str | None:
+            if asset_type is AssetType.CN_ETF and price_basis is PriceBasis.QFQ:
+                return "hithink"
+            return None
+
+        def get_history(self, *args: Any, **kwargs: Any) -> pd.DataFrame:
+            return self._history
+
+    def load_all(connection: Any) -> list[Any]:
+        return load_market_history(
+            connection,
+            symbol="510300",
+            asset_type="cn_etf",
+            price_basis="qfq",
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 31),
+        )
+
+    with open_connection(sqlite_path) as connection:
+        initialize_database(connection)
+        upsert_market_history(
+            connection,
+            symbol="510300",
+            asset_type="cn_etf",
+            price_basis="qfq",
+            rows=[
+                {
+                    "date": day,
+                    "open": 4.0,
+                    "high": 4.1,
+                    "low": 3.9,
+                    "close": 4.05,
+                    "volume": 1000.0,
+                    "amount": 4050.0,
+                    "source": "akshare_eastmoney",
+                }
+                for day in ("2026-12-16", "2026-12-17", "2026-12-18")
+            ],
+        )
+
+        # Case 1a: partial tail with explicit required_end_date.
+        with pytest.raises(EmptyMarketDataError):
+            _history_with_persistent_cache(
+                connection,
+                PartialHithinkProvider(make_history("hithink", ["2026-12-16"])),
+                instrument,
+                start_date=date(2026, 12, 16),
+                end_date=date(2026, 12, 18),
+                price_basis=PriceBasis.QFQ,
+                require_end_date=True,
+                required_end_date=date(2026, 12, 18),
+            )
+        rows = load_all(connection)
+        assert [row["date"] for row in rows] == [
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+        ]
+        assert {row["source"] for row in rows} == {"akshare_eastmoney"}
+
+        # Case 1b: partial tail with require_end_date=True and required_end_date=None.
+        with pytest.raises(EmptyMarketDataError):
+            _history_with_persistent_cache(
+                connection,
+                PartialHithinkProvider(make_history("hithink", ["2026-12-16"])),
+                instrument,
+                start_date=date(2026, 12, 16),
+                end_date=date(2026, 12, 18),
+                price_basis=PriceBasis.QFQ,
+                require_end_date=True,
+            )
+        rows = load_all(connection)
+        assert [row["date"] for row in rows] == [
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+        ]
+        assert {row["source"] for row in rows} == {"akshare_eastmoney"}
+
+        # Case 1c: partial head missing start_date.
+        with pytest.raises(EmptyMarketDataError):
+            _history_with_persistent_cache(
+                connection,
+                PartialHithinkProvider(make_history("hithink", ["2026-12-18"])),
+                instrument,
+                start_date=date(2026, 12, 16),
+                end_date=date(2026, 12, 18),
+                price_basis=PriceBasis.QFQ,
+                require_end_date=True,
+            )
+        rows = load_all(connection)
+        assert [row["date"] for row in rows] == [
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+        ]
+        assert {row["source"] for row in rows} == {"akshare_eastmoney"}
+
+
+def test_switch_back_to_akshare_replaces_unadjusted_etf_stock_index_caches(
+    tmp_path,
+) -> None:
+    sqlite_path = tmp_path / "switch_back.sqlite3"
+    dates = ["2026-12-01", "2026-12-10", "2026-12-18"]
+
+    class FakeAkHistory:
+        def _cn_frame(self) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "日期": dates,
+                    "开盘": [4.0, 4.1, 4.2],
+                    "最高": [4.1, 4.2, 4.3],
+                    "最低": [3.9, 4.0, 4.1],
+                    "收盘": [4.05, 4.15, 4.25],
+                    "成交量": [1000, 1100, 1200],
+                    "成交额": [4050, 4565, 5100],
+                }
+            )
+
+        def _en_frame(self) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "date": dates,
+                    "open": [3900.0, 3950.0, 4000.0],
+                    "high": [3920.0, 3970.0, 4020.0],
+                    "low": [3880.0, 3930.0, 3980.0],
+                    "close": [3910.0, 3960.0, 4010.0],
+                    "volume": [10000, 11000, 12000],
+                    "amount": [39100000, 43560000, 48120000],
+                }
+            )
+
+        def fund_etf_hist_em(self, **kwargs: Any) -> pd.DataFrame:
+            return self._cn_frame()
+
+        def stock_zh_a_hist_em(self, **kwargs: Any) -> pd.DataFrame:
+            return self._cn_frame()
+
+        def index_zh_daily_em(self, **kwargs: Any) -> pd.DataFrame:
+            return self._en_frame()
+
+    provider = AkshareMarketDataProvider(
+        ak_module=FakeAkHistory(),
+        retry_delay_seconds=0,
+        today_factory=lambda: date(2026, 12, 21),
+    )
+    assert (
+        provider.expected_history_source(AssetType.CN_ETF, PriceBasis.UNADJUSTED)
+        == "akshare"
+    )
+    assert (
+        provider.expected_history_source(AssetType.CN_STOCK, PriceBasis.UNADJUSTED)
+        == "akshare"
+    )
+    assert (
+        provider.expected_history_source(AssetType.CN_INDEX, PriceBasis.UNADJUSTED)
+        == "akshare"
+    )
+    assert (
+        provider.expected_history_source(AssetType.CN_ETF, PriceBasis.QFQ)
+        == "akshare_eastmoney"
+    )
+    assert (
+        provider.expected_history_source(AssetType.CN_OPEN_FUND, PriceBasis.UNADJUSTED)
+        == "akshare_eastmoney"
+    )
+
+    series = (
+        (Instrument("510300", "ETF", AssetType.CN_ETF), "sina_history"),
+        (Instrument("600519", "Stock", AssetType.CN_STOCK), "hithink"),
+        (Instrument("000300", "Index", AssetType.CN_INDEX), "hithink"),
+    )
+
+    with open_connection(sqlite_path) as connection:
+        initialize_database(connection)
+        for instrument, old_source in series:
+            upsert_market_history(
+                connection,
+                symbol=instrument.symbol,
+                asset_type=instrument.asset_type.value,
+                price_basis="unadjusted",
+                rows=[
+                    {
+                        "date": day,
+                        "open": 1.0,
+                        "high": 1.1,
+                        "low": 0.9,
+                        "close": 1.0,
+                        "volume": 100.0,
+                        "amount": 100.0,
+                        "source": old_source,
+                    }
+                    for day in dates
+                ],
+            )
+            result = _history_with_persistent_cache(
+                connection,
+                provider,
+                instrument,
+                start_date=date(2026, 12, 1),
+                end_date=date(2026, 12, 18),
+                price_basis=PriceBasis.UNADJUSTED,
+                require_end_date=True,
+            )
+            assert result.attrs["source"] == "akshare"
+            stored = load_market_history(
+                connection,
+                symbol=instrument.symbol,
+                asset_type=instrument.asset_type.value,
+                price_basis="unadjusted",
+                start_date=date(2026, 12, 1),
+                end_date=date(2026, 12, 31),
+            )
+            assert {row["source"] for row in stored} == {"akshare"}
+            assert [row["date"] for row in stored] == dates
+
+    assert provider.request_counts()["eastmoney:history"] == 3

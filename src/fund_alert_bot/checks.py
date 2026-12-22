@@ -1548,9 +1548,7 @@ def _history_with_persistent_cache(
         asset_type=asset_type,
         price_basis=price_basis,
     )
-    expected_source_fn = getattr(
-        market_data_provider, "expected_history_source", None
-    )
+    expected_source_fn = getattr(market_data_provider, "expected_history_source", None)
     expected_source = (
         expected_source_fn(asset_type, price_basis)
         if callable(expected_source_fn)
@@ -1605,6 +1603,60 @@ def _history_with_persistent_cache(
             pd.to_datetime(history["date"], errors="coerce")
             <= pd.Timestamp(persist_end_date)
         ].copy()
+    persisted_latest = _latest_history_date(history)
+    persisted_earliest = _earliest_history_date(history)
+    switching_source = cached_coverage is not None and not cached_source_matches
+    if required_end_date is not None:
+        if switching_source:
+            effective_latest = persisted_latest
+        elif latest is not None and persisted_latest is not None:
+            effective_latest = max(latest, persisted_latest)
+        else:
+            effective_latest = persisted_latest or latest
+        if effective_latest is None or effective_latest < required_end_date:
+            raise EmptyMarketDataError(
+                f"No confirmed history available through {required_end_date} "
+                f"for {instrument.symbol}."
+            )
+    if switching_source:
+        required_switch_end = (
+            required_end_date
+            or (
+                end_date if require_end_date and price_basis is PriceBasis.QFQ else None
+            )
+            or minimum_end_date
+        )
+        if required_switch_end is not None and (
+            persisted_latest is None or persisted_latest < required_switch_end
+        ):
+            raise EmptyMarketDataError(
+                f"No confirmed history available through {required_switch_end} "
+                f"for {instrument.symbol}."
+            )
+        if latest is not None and (
+            persisted_latest is None or persisted_latest < latest
+        ):
+            raise EmptyMarketDataError(
+                f"Replacement history for {instrument.symbol} is incomplete "
+                f"through {latest}."
+            )
+        if (
+            earliest is not None
+            and earliest <= start_date
+            and (persisted_earliest is None or persisted_earliest > start_date)
+        ):
+            raise EmptyMarketDataError(
+                f"Replacement history for {instrument.symbol} does not cover "
+                f"{start_date}."
+            )
+        if (
+            history.empty
+            and persist_end_date is not None
+            and not return_fetched_if_persisted
+        ):
+            raise EmptyMarketDataError(
+                f"No confirmed history available for {instrument.symbol}."
+            )
     _persist_history(
         connection,
         history,
