@@ -658,6 +658,7 @@ def test_load_settings_validates_hithink_config(
 
 def test_main_uses_hithink_provider_and_skips_paid_proxy(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     tmp_path,
 ) -> None:
     settings = Settings(
@@ -705,7 +706,12 @@ def test_main_uses_hithink_provider_and_skips_paid_proxy(
     monkeypatch.setattr(main, "create_application", lambda **kwargs: DummyApp(**kwargs))
 
     main.run()
+    output = capsys.readouterr().out
     assert isinstance(created["provider"], HithinkMarketDataProvider)
+    assert "Hithink retries 3, Hithink timeout 15s" in output
+    assert "paid Eastmoney proxy" not in output
+    assert "Eastmoney retry budget" not in output
+    assert "hithink-key" not in output
 
 
 def test_drawdown_plan_cache_isolation_and_trusted_nav_sources(tmp_path) -> None:

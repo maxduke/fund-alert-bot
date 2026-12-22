@@ -139,6 +139,23 @@ def test_no_negative_zero_or_invented_sma_on_partial_history(snapshot):
     assert "Rearm threshold: 102" in details
 
 
+def test_last_synced_at_converts_iso_utc_to_shanghai_and_keeps_date_only(snapshot):
+    status = snapshot.statuses[0]
+    iso_status = replace(
+        status,
+        position={
+            **status.position,
+            "last_synced_at": "2026-08-12T04:19:04+00:00",
+        },
+    )
+    iso_details = format_plan_details(replace(snapshot, statuses=[iso_status]))
+    assert "last sync 2026-08-12 12:19;" in iso_details
+    assert "2026-08-12T04:19:04+00:00" not in iso_details
+
+    date_only_details = format_plan_details(snapshot)
+    assert "last sync 2024-01-01;" in date_only_details
+
+
 def test_failed_plans_remain_visible_without_fabricating_positions():
     result = DrawdownPlanStatusResult(
         2,

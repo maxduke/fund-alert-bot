@@ -147,7 +147,7 @@ AKSHARE_HISTORY_CACHE_TTL_SECONDS=300
 Bot 启动时会在第一次延迟导入 AKShare 前检查 Token 积分，只有有效正余额才会
 安装补丁。余额为零、格式无效或无法验证时，补丁保持关闭，Bot 使用直连数据源，
 并通过已启用的通知渠道发送提醒；充值或修复 Token 后请重启容器。容器已经包含固定版本
-[`akshare-proxy-patch==0.5.0`](https://github.com/HelloYie/akshare-proxy-patch)，运行时不需要再安装。
+[`akshare-proxy-patch==0.5.1`](https://github.com/HelloYie/akshare-proxy-patch)，运行时不需要再安装。
 Bot 只代理自身使用的东方财富域名，并始终关闭插件的并发 `fast` 模式。
 代理服务目前只提供 HTTP 积分查询接口，设置 `AKSHARE_PROXY_ENABLED=true`
 会把可复用的 Token 放在未加密的 URL 中，网络中间节点以及服务商访问日志都可能

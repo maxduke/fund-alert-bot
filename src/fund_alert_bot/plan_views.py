@@ -7,7 +7,9 @@ import logging
 import math
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from fund_alert_bot.i18n import get_language
 from fund_alert_bot.rules.drawdown_plan import (
@@ -455,6 +457,19 @@ def _format_plan_trend(status: DrawdownPlanStatus) -> tuple[str, ...]:
     return tuple(lines)
 
 
+def _format_synced_timestamp(raw_value: object) -> str:
+    text = str(raw_value)
+    if "T" not in text:
+        return text
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return text
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M")
+
+
 def _format_position_lines(status: DrawdownPlanStatus) -> tuple[str, ...]:
     if status.position is None:
         return (
@@ -467,8 +482,9 @@ def _format_position_lines(status: DrawdownPlanStatus) -> tuple[str, ...]:
         )
     accuracy = "estimated" if status.position["is_estimated"] else "exact"
     units = float(status.position["units"])
+    synced_at = _format_synced_timestamp(status.position["last_synced_at"])
     lines = [
-        f"Position: {accuracy}; last sync {status.position['last_synced_at']}; "
+        f"Position: {accuracy}; last sync {synced_at}; "
         f"later estimates {status.position['estimates_since_sync']}"
     ]
     if status.position_sync_required_since is not None:

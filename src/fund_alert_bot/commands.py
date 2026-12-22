@@ -160,6 +160,7 @@ from fund_alert_bot.plan_views import (  # noqa: F401
     _format_plan_drawdown,
     _format_plan_trend,
     _format_position_lines,
+    _format_synced_timestamp,
     _load_params,
     _next_open_tier,
     _pending_drawdown_tiers,

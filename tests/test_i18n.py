@@ -84,7 +84,35 @@ def test_localizes_help_and_dynamic_status_structures() -> None:
     try:
         assert localize_text("/start - Start the bot") == "/start - 启动 Bot"
         assert localize_text("✅ Checked 1 drawdown_from_high rule(s).") == (
-            "✅ 已检查 1 drawdown_from_high rule(s)."
+            "✅ 已检查 1 条普通回撤规则。"
+        )
+        assert localize_text("✅ Checked 2 profit_reminder rule(s).") == (
+            "✅ 已检查 2 条涨幅提醒规则。"
+        )
+        assert localize_text("✅ Checked 4 dca_reminder rule(s).") == (
+            "✅ 已检查 4 条定投提醒规则。"
+        )
+        assert localize_text("Data: 2026-12-21 / hithink qfq close") == (
+            "数据： 2026-12-21 / hithink 前复权收盘"
+        )
+        assert localize_text("Distance to next level: 6.6 percentage points") == (
+            "距下一档： 6.6 个百分点"
+        )
+        assert localize_text("Price vs MA250: -13.5%") == "价格相对 MA250：-13.5%"
+        assert localize_text("MA250 20-session slope: falling (-0.8%)") == (
+            "MA250 20 个交易日斜率：下降 (-0.8%)"
+        )
+        assert localize_text("MA250 20-session slope: rising (+0.1%)") == (
+            "MA250 20 个交易日斜率：上升 (+0.1%)"
+        )
+        assert localize_text("MA250 20-session slope: flat (+0.0%)") == (
+            "MA250 20 个交易日斜率：走平 (+0.0%)"
+        )
+        assert localize_text("MA250: unavailable (insufficient history)") == (
+            "MA250：不可用（历史数据不足）"
+        )
+        assert localize_text("MA250 slope: unavailable (insufficient history)") == (
+            "MA250 斜率：不可用（历史数据不足）"
         )
         assert localize_text("✅ Read-only Drawdown Add Plans checked: 4.") == (
             "✅ 已检查回撤加仓计划（只读）：4."
