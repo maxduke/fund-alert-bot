@@ -117,6 +117,15 @@ def test_localizes_help_and_dynamic_status_structures() -> None:
         assert localize_text("✅ Read-only Drawdown Add Plans checked: 4.") == (
             "✅ 已检查回撤加仓计划（只读）：4."
         )
+        assert localize_text("Before-close estimate could not evaluate:") == (
+            "收盘前预估未能完成评估："
+        )
+        assert localize_text("After-close confirmation could not evaluate:") == (
+            "收盘后确认未能完成评估："
+        )
+        assert localize_text("Feeder-fund NAV settlement could not evaluate:") == (
+            "联接基金净值结算未能完成评估："
+        )
     finally:
         set_language("en")
 

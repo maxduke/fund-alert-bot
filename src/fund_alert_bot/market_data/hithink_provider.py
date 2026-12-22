@@ -70,10 +70,11 @@ _CACHE_MAX_ENTRIES = _DEFAULT_CACHE_MAX_ENTRIES
 class HithinkMarketDataProvider(BaseMarketDataProvider, MarketDataProvider):
     """Fetch normalized market data from Hithink REST API with non-Eastmoney helpers.
 
-    Intraday ETF pre-alerts always use Sina (which exposes the exchange quote
-    timestamp), unadjusted ETF daily history delegates to Sina, trading
-    calendars remain on Sina, index valuations remain on CSI official XLS, and
-    fund-type metadata remains on Xueqiu.
+    Intraday ETF pre-alerts use Tencent (``qt.gtimg.cn``, which exposes the
+    exchange quote timestamp and avoids Sina HTTP 403 blocks on overseas VPS
+    IPs), unadjusted ETF daily history delegates to Sina, trading calendars
+    remain on Sina, index valuations remain on CSI official XLS, and fund-type
+    metadata remains on Xueqiu.
     """
 
     def __init__(
@@ -292,9 +293,9 @@ class HithinkMarketDataProvider(BaseMarketDataProvider, MarketDataProvider):
         }
 
     def get_etf_realtime_quote(self, instrument: Instrument) -> RealtimeQuote:
-        """Return a bounded per-symbol Sina ETF quote with exchange timestamp."""
+        """Return a bounded per-symbol Tencent ETF quote with exchange timestamp."""
 
-        return self.get_sina_etf_realtime_quote(instrument)
+        return self.get_tencent_etf_realtime_quote(instrument)
 
     def get_fund_nav(
         self,

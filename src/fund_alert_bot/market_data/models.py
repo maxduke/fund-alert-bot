@@ -8,7 +8,7 @@ from enum import StrEnum
 
 CONFIRMED_HISTORY_SOURCES = frozenset({"akshare_eastmoney", "hithink"})
 TRUSTED_FUND_NAV_SOURCES = frozenset({"akshare_eastmoney", "hithink"})
-REALTIME_QUOTE_SOURCES = frozenset({"eastmoney", "sina_fallback"})
+REALTIME_QUOTE_SOURCES = frozenset({"eastmoney", "sina_fallback", "tencent"})
 
 
 class AssetType(StrEnum):

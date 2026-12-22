@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import time
@@ -31,9 +32,11 @@ from fund_alert_bot.market_data.models import (
 from fund_alert_bot.market_data.provider import DateLike
 
 _SINA_QUOTE_URL = "https://hq.sinajs.cn/list={symbol}"
+_TENCENT_QUOTE_URL = "https://qt.gtimg.cn/q={symbol}"
 _REALTIME_HTTP_TIMEOUT_SECONDS = 8
 _CN_TIMEZONE = ZoneInfo("Asia/Shanghai")
 _CACHE_MAX_ENTRIES = 128
+LOGGER = logging.getLogger(__name__)
 
 
 def cn_today() -> date:
@@ -106,6 +109,50 @@ def parse_sina_etf_quote(response: Any, symbol: str) -> RealtimeQuote:
     )
 
 
+def parse_tencent_etf_quote(response: Any, symbol: str) -> RealtimeQuote:
+    """Parse one Tencent ``qt.gtimg.cn`` ETF response into a RealtimeQuote."""
+
+    content = getattr(response, "content", b"")
+    text = (
+        bytes(content).decode("gb18030")
+        if content
+        else str(getattr(response, "text", ""))
+    )
+    match = re.search(r'v_([a-z]{2}\d{6})="([^"]*)"', text)
+    if match is None:
+        raise ValueError("Tencent realtime response has no quote data.")
+    if match.group(1) != format_sina_etf_symbol(symbol):
+        raise ValueError("Tencent realtime response symbol does not match.")
+    values = match.group(2).split("~")
+    if len(values) < 38:
+        raise ValueError("Tencent realtime response is incomplete.")
+    if values[2].strip() != symbol:
+        raise ValueError("Tencent realtime response bare symbol does not match.")
+    quote_time = datetime.strptime(
+        values[30].strip(),
+        "%Y%m%d%H%M%S",
+    ).replace(tzinfo=_CN_TIMEZONE)
+    price = read_positive_float(values[3], "Tencent latest price")
+    previous_close = read_text_float(values[4])
+    lots = read_text_float(values[6])
+    volume = None if lots is None else lots * 100.0
+    slash_parts = values[35].split("/")
+    if len(slash_parts) == 3:
+        amount = read_text_float(slash_parts[2])
+    else:
+        wan = read_text_float(values[37])
+        amount = None if wan is None else wan * 10000.0
+    return RealtimeQuote(
+        symbol=symbol,
+        price=price,
+        previous_close=previous_close,
+        volume=volume,
+        amount=amount,
+        source="tencent",
+        fetched_at=quote_time,
+    )
+
+
 def read_unix_timestamp(value: object) -> datetime:
     """Parse a positive Unix timestamp (seconds) into a UTC datetime."""
 
@@ -171,6 +218,7 @@ class BaseMarketDataProvider:
         ] = {}
         self._etf_quote_cache: dict[tuple[str, str], tuple[float, RealtimeQuote]] = {}
         self._sina_failed_at: dict[str, float] = {}
+        self._tencent_failed_at: dict[str, float] = {}
         self._request_counts: dict[str, int] = {}
 
     def _cache_max_entries(self) -> int:
@@ -215,9 +263,51 @@ class BaseMarketDataProvider:
             self._sina_failed_at[symbol] = time.monotonic()
             if len(self._sina_failed_at) > self._cache_max_entries():
                 self._sina_failed_at.pop(next(iter(self._sina_failed_at)))
+            LOGGER.warning(
+                "Sina realtime ETF quote failed symbol=%s error=%s",
+                symbol,
+                exc,
+            )
             raise MarketDataFetchError("Sina realtime ETF quote failed.") from exc
         self._sina_failed_at.pop(symbol, None)
         self._write_etf_quote_cache("sina", symbol, quote)
+        return quote
+
+    def get_tencent_etf_realtime_quote(self, instrument: Instrument) -> RealtimeQuote:
+        """Return a bounded per-symbol Tencent ETF quote with exchange timestamp."""
+
+        if self._resolve_asset_type(instrument.asset_type) is not AssetType.CN_ETF:
+            raise UnsupportedAssetTypeError("Realtime plan quotes require cn_etf.")
+        symbol = strip_exchange_prefix(instrument.symbol)
+        cached = self._read_etf_quote_cache("tencent", symbol)
+        if cached is not None:
+            return cached
+        failed_at = self._tencent_failed_at.get(symbol)
+        self._raise_if_source_cooling_down(
+            "Tencent",
+            failed_at,
+            ttl_seconds=self._sina_failure_ttl_seconds,
+        )
+        try:
+            self._count_request("tencent:realtime")
+            response = self._http_get(
+                _TENCENT_QUOTE_URL.format(symbol=format_sina_etf_symbol(symbol)),
+                timeout=_REALTIME_HTTP_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            quote = parse_tencent_etf_quote(response, symbol)
+        except Exception as exc:  # noqa: BLE001
+            self._tencent_failed_at[symbol] = time.monotonic()
+            if len(self._tencent_failed_at) > self._cache_max_entries():
+                self._tencent_failed_at.pop(next(iter(self._tencent_failed_at)))
+            LOGGER.warning(
+                "Tencent realtime ETF quote failed symbol=%s error=%s",
+                symbol,
+                exc,
+            )
+            raise MarketDataFetchError("Tencent realtime ETF quote failed.") from exc
+        self._tencent_failed_at.pop(symbol, None)
+        self._write_etf_quote_cache("tencent", symbol, quote)
         return quote
 
     def get_fund_type(self, symbol: str) -> str:

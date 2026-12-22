@@ -19,10 +19,12 @@ When `MARKET_DATA_PROVIDER=hithink` is selected, Hithink serves:
 
 The following responsibilities deliberately remain outside Hithink:
 
-- Intraday ETF pre-alerts use Sina (`sina_fallback`), not Hithink
-  `/api/fund/market/snapshot`, because live verification confirmed that Hithink
-  snapshot `data.timestamp` tracks server wall-clock time instead of exchange
-  quote time (violating ADR 0008).
+- Intraday ETF pre-alerts use Tencent (`qt.gtimg.cn`, `source=tencent`), not
+  Hithink `/api/fund/market/snapshot` or Sina `hq.sinajs.cn`: live verification
+  confirmed that Hithink snapshot `data.timestamp` tracks server wall-clock
+  time instead of exchange quote time (violating ADR 0008), and Sina returns
+  HTTP 403 Forbidden to overseas VPS IPs. Tencent provides exact exchange quote
+  timestamps (`YYYYMMDDHHMMSS` in `Asia/Shanghai`).
 - Unadjusted ETF daily history delegates to Sina (`fund_etf_hist_sina`) because
   Hithink ETF historical prices are fixed `qfq` and must not be relabeled as
   unadjusted.
@@ -48,7 +50,7 @@ Hithink error handling stays bounded and fail-closed:
 
 Shared trusted source constants define accepted confirmed-history and unit-NAV
 sources (`akshare_eastmoney` and `hithink`) and realtime quote sources
-(`eastmoney` and `sina_fallback`). Because different providers can compute
+(`eastmoney`, `sina_fallback`, and `tencent`). Because different providers can compute
 slightly different forward-adjusted histories, switching providers triggers a
 full-window fetch and atomically replaces mismatched `source` rows for that
 series in `market_daily_history` only after the replacement fetch succeeds,
