@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
+CONFIRMED_HISTORY_SOURCES = frozenset({"akshare_eastmoney", "hithink"})
+TRUSTED_FUND_NAV_SOURCES = frozenset({"akshare_eastmoney", "hithink"})
+REALTIME_QUOTE_SOURCES = frozenset({"eastmoney", "sina_fallback"})
+
 
 class AssetType(StrEnum):
     """Supported market data asset types."""

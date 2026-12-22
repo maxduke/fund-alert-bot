@@ -8,6 +8,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from fund_alert_bot.i18n import localize_text
+from fund_alert_bot.market_data.models import TRUSTED_FUND_NAV_SOURCES
 from fund_alert_bot.rules.dca import rule_creation_date
 
 DETAIL_LIMIT = 3
@@ -58,7 +59,7 @@ def _reason(row: sqlite3.Row, *, today: date, zone: ZoneInfo) -> str:
         or not isinstance(nav, (int, float))
         or not math.isfinite(nav)
         or nav <= 0
-        or row["nav_source"] != "akshare_eastmoney"
+        or row["nav_source"] not in TRUSTED_FUND_NAV_SOURCES
     ):
         return "Exact-date NAV unavailable locally; remote publication unknown."
     return "Reason unknown from local records."

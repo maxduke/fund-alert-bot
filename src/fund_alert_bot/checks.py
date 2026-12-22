@@ -48,6 +48,7 @@ from fund_alert_bot.db import (
     upsert_market_history,
 )
 from fund_alert_bot.market_data import (
+    TRUSTED_FUND_NAV_SOURCES,
     AssetType,
     EmptyMarketDataError,
     FundNav,
@@ -1493,6 +1494,7 @@ def _persist_history(
     symbol: str,
     asset_type: AssetType,
     price_basis: PriceBasis,
+    replace_source_mismatched_history: bool = False,
 ) -> None:
     if history is None or history.empty:
         return
@@ -1507,6 +1509,7 @@ def _persist_history(
         asset_type=asset_type.value,
         price_basis=price_basis.value,
         rows=rows,
+        replace_source_mismatched_history=replace_source_mismatched_history,
     )
 
 
@@ -1545,6 +1548,16 @@ def _history_with_persistent_cache(
         asset_type=asset_type,
         price_basis=price_basis,
     )
+    expected_source_fn = getattr(market_data_provider, "expected_history_source", None)
+    expected_source = (
+        expected_source_fn(asset_type, price_basis)
+        if callable(expected_source_fn)
+        else None
+    )
+    cached_source_matches = expected_source is None or (
+        cached_coverage is not None
+        and cached_coverage.attrs.get("source") == expected_source
+    )
     earliest = _earliest_history_date(cached_coverage)
     cached = cached_coverage
     latest = None if cached is None else _latest_history_date(cached)
@@ -1554,6 +1567,7 @@ def _history_with_persistent_cache(
         cached_coverage is not None
         and cached is not None
         and not cached.empty
+        and cached_source_matches
         and earliest is not None
         and earliest <= start_date
         and (
@@ -1567,6 +1581,7 @@ def _history_with_persistent_cache(
     fetch_start = storage_start_date
     if (
         price_basis is not PriceBasis.QFQ
+        and cached_source_matches
         and earliest is not None
         and earliest <= start_date
         and latest is not None
@@ -1588,12 +1603,67 @@ def _history_with_persistent_cache(
             pd.to_datetime(history["date"], errors="coerce")
             <= pd.Timestamp(persist_end_date)
         ].copy()
+    persisted_latest = _latest_history_date(history)
+    persisted_earliest = _earliest_history_date(history)
+    switching_source = cached_coverage is not None and not cached_source_matches
+    if required_end_date is not None:
+        if switching_source:
+            effective_latest = persisted_latest
+        elif latest is not None and persisted_latest is not None:
+            effective_latest = max(latest, persisted_latest)
+        else:
+            effective_latest = persisted_latest or latest
+        if effective_latest is None or effective_latest < required_end_date:
+            raise EmptyMarketDataError(
+                f"No confirmed history available through {required_end_date} "
+                f"for {instrument.symbol}."
+            )
+    if switching_source:
+        required_switch_end = (
+            required_end_date
+            or (
+                end_date if require_end_date and price_basis is PriceBasis.QFQ else None
+            )
+            or minimum_end_date
+        )
+        if required_switch_end is not None and (
+            persisted_latest is None or persisted_latest < required_switch_end
+        ):
+            raise EmptyMarketDataError(
+                f"No confirmed history available through {required_switch_end} "
+                f"for {instrument.symbol}."
+            )
+        if latest is not None and (
+            persisted_latest is None or persisted_latest < latest
+        ):
+            raise EmptyMarketDataError(
+                f"Replacement history for {instrument.symbol} is incomplete "
+                f"through {latest}."
+            )
+        if (
+            earliest is not None
+            and earliest <= start_date
+            and (persisted_earliest is None or persisted_earliest > start_date)
+        ):
+            raise EmptyMarketDataError(
+                f"Replacement history for {instrument.symbol} does not cover "
+                f"{start_date}."
+            )
+        if (
+            history.empty
+            and persist_end_date is not None
+            and not return_fetched_if_persisted
+        ):
+            raise EmptyMarketDataError(
+                f"No confirmed history available for {instrument.symbol}."
+            )
     _persist_history(
         connection,
         history,
         symbol=symbol,
         asset_type=asset_type,
         price_basis=price_basis,
+        replace_source_mismatched_history=(fetch_start == storage_start_date),
     )
     merged = _history_frame_from_rows(
         load_market_history(
@@ -2288,10 +2358,10 @@ def evaluate_position_profit_rules(
                     raise
             if (
                 navs[nav_key].date != expected_date
-                or str(navs[nav_key].source) != "akshare_eastmoney"
+                or str(navs[nav_key].source) not in TRUSTED_FUND_NAV_SOURCES
             ):
                 raise MarketDataProviderError(
-                    f"Exact Eastmoney fund NAV for {expected_date} is unavailable."
+                    f"Exact trusted fund NAV for {expected_date} is unavailable."
                 )
             current_row = row
             for attempt in range(2):

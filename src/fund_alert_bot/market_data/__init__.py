@@ -10,7 +10,11 @@ from fund_alert_bot.market_data.exceptions import (
     MarketDataProviderError,
     UnsupportedAssetTypeError,
 )
+from fund_alert_bot.market_data.hithink_provider import HithinkMarketDataProvider
 from fund_alert_bot.market_data.models import (
+    CONFIRMED_HISTORY_SOURCES,
+    REALTIME_QUOTE_SOURCES,
+    TRUSTED_FUND_NAV_SOURCES,
     AssetType,
     FundNav,
     Instrument,
@@ -27,8 +31,10 @@ __all__ = [
     "AkshareMarketDataProvider",
     "AssetType",
     "CNMarketCalendar",
+    "CONFIRMED_HISTORY_SOURCES",
     "EmptyMarketDataError",
     "FundNav",
+    "HithinkMarketDataProvider",
     "Instrument",
     "install_akshare_proxy",
     "install_default_requests_timeout",
@@ -39,6 +45,8 @@ __all__ = [
     "MarketDataProvider",
     "MarketDataProviderError",
     "PriceBasis",
+    "REALTIME_QUOTE_SOURCES",
     "RealtimeQuote",
+    "TRUSTED_FUND_NAV_SOURCES",
     "UnsupportedAssetTypeError",
 ]

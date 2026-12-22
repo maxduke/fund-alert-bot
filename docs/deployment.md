@@ -125,6 +125,32 @@ work around it with world-writable permissions.
 
 Keep `.env` on the VPS only. Do not commit real secrets.
 
+### Optional Hithink (Tonghuashun) official API provider
+
+To replace the Eastmoney ETF `qfq` daily history and feeder-fund unit NAV feeds
+without enabling the paid Eastmoney proxy, set these values in `.env` and
+restart:
+
+```dotenv
+MARKET_DATA_PROVIDER=hithink
+HITHINK_FINANCE_API_KEY=replace-with-hithink-api-key
+HITHINK_BASE_URL=https://fuyao.aicubes.cn
+HITHINK_TIMEOUT_SECONDS=15
+HITHINK_RETRIES=3
+HITHINK_RETRY_DELAY_SECONDS=0.5
+```
+
+When `MARKET_DATA_PROVIDER=hithink` is active, `AKSHARE_PROXY_ENABLED` is not
+installed even if left enabled. Hithink handles ETF `qfq` daily history,
+feeder-fund unit NAV, A-share unadjusted history, and exchange-listed index
+history; intraday ETF pre-alerts use Sina (real exchange quote timestamp),
+unadjusted ETF daily history uses Sina, the CN trading calendar stays on Sina,
+index valuations stay on CSI official XLS files, and fund-type verification
+stays on Xueqiu. On a provider switch, cached `market_daily_history` rows for a
+series are atomically replaced once the full-window fetch from the new source
+succeeds. Keep `HITHINK_FINANCE_API_KEY` only in `.env` with mode `600` and
+never commit it.
+
 ### Optional paid Eastmoney proxy
 
 Leave the proxy disabled unless you have a valid paid token. If Eastmoney rate
