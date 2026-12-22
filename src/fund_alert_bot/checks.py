@@ -48,6 +48,7 @@ from fund_alert_bot.db import (
     upsert_market_history,
 )
 from fund_alert_bot.market_data import (
+    TRUSTED_FUND_NAV_SOURCES,
     AssetType,
     EmptyMarketDataError,
     FundNav,
@@ -1493,6 +1494,7 @@ def _persist_history(
     symbol: str,
     asset_type: AssetType,
     price_basis: PriceBasis,
+    replace_source_mismatched_history: bool = False,
 ) -> None:
     if history is None or history.empty:
         return
@@ -1507,6 +1509,7 @@ def _persist_history(
         asset_type=asset_type.value,
         price_basis=price_basis.value,
         rows=rows,
+        replace_source_mismatched_history=replace_source_mismatched_history,
     )
 
 
@@ -1545,6 +1548,18 @@ def _history_with_persistent_cache(
         asset_type=asset_type,
         price_basis=price_basis,
     )
+    expected_source_fn = getattr(
+        market_data_provider, "expected_history_source", None
+    )
+    expected_source = (
+        expected_source_fn(asset_type, price_basis)
+        if callable(expected_source_fn)
+        else None
+    )
+    cached_source_matches = expected_source is None or (
+        cached_coverage is not None
+        and cached_coverage.attrs.get("source") == expected_source
+    )
     earliest = _earliest_history_date(cached_coverage)
     cached = cached_coverage
     latest = None if cached is None else _latest_history_date(cached)
@@ -1554,6 +1569,7 @@ def _history_with_persistent_cache(
         cached_coverage is not None
         and cached is not None
         and not cached.empty
+        and cached_source_matches
         and earliest is not None
         and earliest <= start_date
         and (
@@ -1567,6 +1583,7 @@ def _history_with_persistent_cache(
     fetch_start = storage_start_date
     if (
         price_basis is not PriceBasis.QFQ
+        and cached_source_matches
         and earliest is not None
         and earliest <= start_date
         and latest is not None
@@ -1594,6 +1611,7 @@ def _history_with_persistent_cache(
         symbol=symbol,
         asset_type=asset_type,
         price_basis=price_basis,
+        replace_source_mismatched_history=(fetch_start == storage_start_date),
     )
     merged = _history_frame_from_rows(
         load_market_history(
@@ -2288,10 +2306,10 @@ def evaluate_position_profit_rules(
                     raise
             if (
                 navs[nav_key].date != expected_date
-                or str(navs[nav_key].source) != "akshare_eastmoney"
+                or str(navs[nav_key].source) not in TRUSTED_FUND_NAV_SOURCES
             ):
                 raise MarketDataProviderError(
-                    f"Exact Eastmoney fund NAV for {expected_date} is unavailable."
+                    f"Exact trusted fund NAV for {expected_date} is unavailable."
                 )
             current_row = row
             for attempt in range(2):

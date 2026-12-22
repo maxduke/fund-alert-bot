@@ -18,6 +18,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fund_alert_bot.db_retention import prune_database  # noqa: F401
+from fund_alert_bot.market_data.models import TRUSTED_FUND_NAV_SOURCES
 from fund_alert_bot.rules.drawdown_plan import (
     format_plan_amount,
     format_plan_percent,
@@ -561,6 +562,7 @@ def upsert_market_history(
     asset_type: str,
     price_basis: str,
     rows: Sequence[dict[str, Any]],
+    replace_source_mismatched_history: bool = False,
 ) -> int:
     """Persist validated normalized daily rows and return the inserted count."""
 
@@ -600,6 +602,17 @@ def upsert_market_history(
     if not prepared:
         return 0
     with write_transaction(connection):
+        if replace_source_mismatched_history:
+            unique_sources = {str(item[10]) for item in prepared}
+            if len(unique_sources) == 1:
+                connection.execute(
+                    """
+                    DELETE FROM market_daily_history
+                    WHERE symbol = ? AND asset_type = ? AND price_basis = ?
+                        AND source != ?
+                    """,
+                    (symbol, asset_type, price_basis, next(iter(unique_sources))),
+                )
         connection.executemany(
             """
             INSERT INTO market_daily_history (
@@ -2425,7 +2438,7 @@ def _apply_nav_purchase_to_position(
     if (
         str(nav.symbol) != fund_symbol
         or nav.date.isoformat() != effective_date
-        or str(nav.source) != "akshare_eastmoney"
+        or str(nav.source) not in TRUSTED_FUND_NAV_SOURCES
         or not math.isfinite(nav_value)
         or nav_value <= 0
     ):

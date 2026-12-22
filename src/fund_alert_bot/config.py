@@ -36,6 +36,12 @@ DEFAULT_AKSHARE_REQUEST_TIMEOUT_SECONDS = 30
 DEFAULT_AKSHARE_LATEST_LOOKBACK_DAYS = 45
 DEFAULT_AKSHARE_HISTORY_CACHE_TTL_SECONDS = 300.0
 DEFAULT_AKSHARE_PROXY_RETRY = 1
+DEFAULT_MARKET_DATA_PROVIDER = "akshare"
+SUPPORTED_MARKET_DATA_PROVIDERS = frozenset({"akshare", "hithink"})
+DEFAULT_HITHINK_BASE_URL = "https://fuyao.aicubes.cn"
+DEFAULT_HITHINK_TIMEOUT_SECONDS = 15
+DEFAULT_HITHINK_RETRIES = 3
+DEFAULT_HITHINK_RETRY_DELAY_SECONDS = 0.5
 TRUE_ENV_VALUES = frozenset({"1", "true", "yes", "on"})
 FALSE_ENV_VALUES = frozenset({"0", "false", "no", "off", ""})
 
@@ -132,6 +138,14 @@ def parse_hhmm_time(raw_value: str | None, *, name: str) -> str:
     return time(hour=hour, minute=minute).strftime("%H:%M")
 
 
+def parse_market_data_provider(raw_value: str | None) -> str:
+    """Parse the market data provider selection."""
+    provider = (raw_value or DEFAULT_MARKET_DATA_PROVIDER).strip().lower()
+    if provider not in SUPPORTED_MARKET_DATA_PROVIDERS:
+        raise ValueError("MARKET_DATA_PROVIDER must be one of: akshare, hithink")
+    return provider
+
+
 def parse_http_url(raw_value: str | None, *, name: str) -> str:
     """Normalize an optional URL and accept only absolute HTTP(S) URLs."""
     value = (raw_value or "").strip()
@@ -184,6 +198,12 @@ class Settings:
     akshare_proxy_auth_token: str
     akshare_proxy_retry: int
     notifications: NotificationSettings
+    market_data_provider: str = DEFAULT_MARKET_DATA_PROVIDER
+    hithink_api_key: str = ""
+    hithink_base_url: str = DEFAULT_HITHINK_BASE_URL
+    hithink_timeout_seconds: int = DEFAULT_HITHINK_TIMEOUT_SECONDS
+    hithink_retries: int = DEFAULT_HITHINK_RETRIES
+    hithink_retry_delay_seconds: float = DEFAULT_HITHINK_RETRY_DELAY_SECONDS
 
 
 def load_settings(
@@ -232,6 +252,37 @@ def load_settings(
         raise ValueError(
             "AKSHARE_PROXY_AUTH_TOKEN is required when AKSHARE_PROXY_ENABLED=true"
         )
+
+    market_data_provider = parse_market_data_provider(
+        os.environ.get("MARKET_DATA_PROVIDER")
+    )
+    hithink_api_key = os.environ.get("HITHINK_FINANCE_API_KEY", "").strip()
+    if market_data_provider == "hithink" and not hithink_api_key:
+        raise ValueError(
+            "HITHINK_FINANCE_API_KEY is required when MARKET_DATA_PROVIDER=hithink"
+        )
+    hithink_base_url = (
+        parse_http_url(
+            os.environ.get("HITHINK_BASE_URL"),
+            name="HITHINK_BASE_URL",
+        )
+        or DEFAULT_HITHINK_BASE_URL
+    )
+    hithink_timeout_seconds = parse_positive_int_env(
+        os.environ.get("HITHINK_TIMEOUT_SECONDS"),
+        name="HITHINK_TIMEOUT_SECONDS",
+        default=DEFAULT_HITHINK_TIMEOUT_SECONDS,
+    )
+    hithink_retries = parse_positive_int_env(
+        os.environ.get("HITHINK_RETRIES"),
+        name="HITHINK_RETRIES",
+        default=DEFAULT_HITHINK_RETRIES,
+    )
+    hithink_retry_delay_seconds = parse_non_negative_float_env(
+        os.environ.get("HITHINK_RETRY_DELAY_SECONDS"),
+        name="HITHINK_RETRY_DELAY_SECONDS",
+        default=DEFAULT_HITHINK_RETRY_DELAY_SECONDS,
+    )
 
     bark_enabled = parse_bool_env(
         os.environ.get("BARK_ENABLED"),
@@ -329,4 +380,10 @@ def load_settings(
             webhook_enabled=webhook_enabled,
             webhook_url=webhook_url,
         ),
+        market_data_provider=market_data_provider,
+        hithink_api_key=hithink_api_key,
+        hithink_base_url=hithink_base_url,
+        hithink_timeout_seconds=hithink_timeout_seconds,
+        hithink_retries=hithink_retries,
+        hithink_retry_delay_seconds=hithink_retry_delay_seconds,
     )

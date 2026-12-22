@@ -117,6 +117,21 @@ FUND_NAV_PROCESS_TIME=08:30
 
 `.env` 只保存在 VPS，不得提交真实密钥。
 
+### 可选的同花顺官方金融数据接口（Hithink）
+
+如果不想启用付费东方财富代理，可通过官方 HTTPS 接口替代最易限流的 ETF 前复权日线与场外联接基金单位净值：
+
+```dotenv
+MARKET_DATA_PROVIDER=hithink
+HITHINK_FINANCE_API_KEY=替换为你的同花顺API_Key
+HITHINK_BASE_URL=https://fuyao.aicubes.cn
+HITHINK_TIMEOUT_SECONDS=15
+HITHINK_RETRIES=3
+HITHINK_RETRY_DELAY_SECONDS=0.5
+```
+
+启用 `MARKET_DATA_PROVIDER=hithink` 后，即使 `AKSHARE_PROXY_ENABLED` 仍为 `true`，Bot 也不会安装付费代理补丁。同花顺负责 ETF 前复权日线、联接基金单位净值、A 股不复权日线与交易所指数日线；盘中 ETF 预提醒继续使用新浪（返回真实交易所报价时间），ETF 不复权日线使用新浪，交易日历继续使用新浪，指数估值继续使用中证官方 XLS，基金类型（QDII）校验继续使用雪球。切换数据源后，Bot 会在新数据源拉取完整窗口成功后原子替换该标的在 `market_daily_history` 中的旧来源缓存，避免混源。`HITHINK_FINANCE_API_KEY` 仅保存在权限为 `600` 的 `.env` 中，不得提交到 Git。
+
 ### 可选的付费东方财富代理
 
 没有有效的付费 Token 时保持关闭。如果东方财富开始限流，把下面配置加入 VPS

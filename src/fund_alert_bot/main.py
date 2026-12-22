@@ -20,6 +20,7 @@ from fund_alert_bot.i18n import set_language
 from fund_alert_bot.market_data import (
     AkshareMarketDataProvider,
     CNMarketCalendar,
+    HithinkMarketDataProvider,
     install_akshare_proxy,
     install_default_requests_timeout,
 )
@@ -65,10 +66,14 @@ def run() -> None:
             "At least one notification target is required: configure "
             "TELEGRAM_ALLOWED_USER_IDS or enable Bark, ntfy, or webhook."
         )
-    proxy_active = install_akshare_proxy(
-        enabled=settings.akshare_proxy_enabled,
-        auth_token=settings.akshare_proxy_auth_token,
-        retry=settings.akshare_proxy_retry,
+    proxy_active = (
+        install_akshare_proxy(
+            enabled=settings.akshare_proxy_enabled,
+            auth_token=settings.akshare_proxy_auth_token,
+            retry=settings.akshare_proxy_retry,
+        )
+        if settings.market_data_provider == "akshare"
+        else False
     )
     install_default_requests_timeout(settings.akshare_request_timeout_seconds)
 
@@ -82,16 +87,29 @@ def run() -> None:
         {table: count for table, count in pruned.items() if count},
     )
 
-    market_data_provider = AkshareMarketDataProvider(
-        retries=settings.akshare_retries,
-        retry_delay_seconds=settings.akshare_retry_delay_seconds,
-        latest_lookback_days=settings.akshare_latest_lookback_days,
-        history_cache_ttl_seconds=settings.akshare_history_cache_ttl_seconds,
-        # The proxy patch owns retries for paid Eastmoney requests. Keeping
-        # this provider budget at one avoids multiplying proxy attempts.
-        eastmoney_retries=1 if proxy_active else None,
-        today_factory=lambda: datetime.now(ZoneInfo(settings.timezone)).date(),
-    )
+    today_factory = lambda: datetime.now(ZoneInfo(settings.timezone)).date()  # noqa: E731
+    if settings.market_data_provider == "hithink":
+        market_data_provider = HithinkMarketDataProvider(
+            api_key=settings.hithink_api_key,
+            base_url=settings.hithink_base_url,
+            timeout_seconds=settings.hithink_timeout_seconds,
+            retries=settings.hithink_retries,
+            retry_delay_seconds=settings.hithink_retry_delay_seconds,
+            latest_lookback_days=settings.akshare_latest_lookback_days,
+            history_cache_ttl_seconds=settings.akshare_history_cache_ttl_seconds,
+            today_factory=today_factory,
+        )
+    else:
+        market_data_provider = AkshareMarketDataProvider(
+            retries=settings.akshare_retries,
+            retry_delay_seconds=settings.akshare_retry_delay_seconds,
+            latest_lookback_days=settings.akshare_latest_lookback_days,
+            history_cache_ttl_seconds=settings.akshare_history_cache_ttl_seconds,
+            # The proxy patch owns retries for paid Eastmoney requests. Keeping
+            # this provider budget at one avoids multiplying proxy attempts.
+            eastmoney_retries=1 if proxy_active else None,
+            today_factory=today_factory,
+        )
     market_calendar = CNMarketCalendar()
     work_lock = Lock()
     scheduler = create_scheduler(timezone=settings.timezone)
@@ -115,7 +133,11 @@ def run() -> None:
             "Cancelled deliveries to removed notification targets: %d", cancelled
         )
         await publish_bot_command_menu(application)
-        if settings.akshare_proxy_enabled and not proxy_active:
+        if (
+            settings.market_data_provider == "akshare"
+            and settings.akshare_proxy_enabled
+            and not proxy_active
+        ):
             await notification_service.send_alert(
                 title="Paid proxy not enabled",
                 body=(
@@ -200,8 +222,9 @@ def run() -> None:
         "fund-alert-bot starting with SQLite database at %s, "
         "%d allowed Telegram users, before-close realtime check %s %s, "
         "after-close check %s %s, DCA reminder check %s %s, "
-        "fund NAV processing %s %s, language %s, paid Eastmoney proxy %s, "
-        "Eastmoney retry budget %s, history cache TTL %ss",
+        "fund NAV processing %s %s, language %s, market data provider %s, "
+        "paid Eastmoney proxy %s, Eastmoney retry budget %s, "
+        "history cache TTL %ss",
         settings.sqlite_path,
         len(settings.telegram_allowed_user_ids),
         settings.before_close_check_time,
@@ -213,6 +236,7 @@ def run() -> None:
         settings.fund_nav_process_time,
         settings.timezone,
         settings.bot_language,
+        settings.market_data_provider,
         proxy_active,
         1 if proxy_active else settings.akshare_retries,
         settings.akshare_history_cache_ttl_seconds,

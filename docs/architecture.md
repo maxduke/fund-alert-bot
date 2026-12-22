@@ -9,7 +9,8 @@ The bot runs as a single Python process:
 1. Load configuration from environment variables.
 2. Open a local SQLite database.
 3. Register APScheduler jobs.
-4. Fetch fund or market data through AKShare-backed providers.
+4. Fetch fund or market data through AKShare-backed providers (or the optional
+   Hithink official API provider for Eastmoney-replaced history and NAV feeds).
 5. Evaluate supported reminder rules.
 6. Persist alert state.
 7. Send notifications through configured channels.
@@ -26,7 +27,17 @@ Configuration must not contain real secrets in source control. `.env.example` sh
 
 ### Data Providers
 
-Responsible for retrieving fund and market data from AKShare and normalizing it into pandas data frames or simple internal records.
+Responsible for retrieving fund and market data from AKShare (default) or the
+optional Tonghuashun Hithink Financial API (`MARKET_DATA_PROVIDER=hithink`) and
+normalizing it into pandas data frames or simple internal records.
+
+When Hithink is enabled, it serves ETF `qfq` daily history, feeder-fund unit
+NAV, unadjusted A-share stock history, and exchange-listed CN index history.
+Intraday ETF pre-alerts continue to use Sina (real exchange quote timestamp),
+unadjusted ETF daily history delegates to Sina, trading calendars stay on Sina,
+index valuations stay on CSI official XLS files, and fund-type metadata stays
+on Xueqiu. Switching provider sources atomically replaces cached
+`market_daily_history` rows for that series after a full-window refresh succeeds.
 
 Provider code should not evaluate alert rules. It should only fetch, normalize, and report data availability errors.
 

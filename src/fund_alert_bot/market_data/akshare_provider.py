@@ -128,6 +128,24 @@ class AkshareMarketDataProvider(MarketDataProvider):
     def _count_request(self, kind: str) -> None:
         self._request_counts[kind] = self._request_counts.get(kind, 0) + 1
 
+    def expected_history_source(
+        self,
+        asset_type: AssetType,
+        price_basis: PriceBasis,
+    ) -> str | None:
+        """Return the expected confirmed history source when provider-pinned."""
+
+        resolved_asset = self._resolve_asset_type(asset_type)
+        resolved_basis = self._resolve_price_basis(price_basis)
+        if resolved_asset is AssetType.CN_ETF and resolved_basis is PriceBasis.QFQ:
+            return "akshare_eastmoney"
+        if (
+            resolved_asset is AssetType.CN_OPEN_FUND
+            and resolved_basis is PriceBasis.UNADJUSTED
+        ):
+            return "akshare_eastmoney"
+        return None
+
     def clear_caches(self) -> None:
         """Clear positive in-memory history and NAV caches on explicit refresh."""
 

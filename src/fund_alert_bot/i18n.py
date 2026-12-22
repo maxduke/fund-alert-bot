@@ -433,6 +433,7 @@ _EN_TO_ZH.update(
         "is not a confirmed open day.": "不是已确认开市日。",
         "Confirmed CN market calendar is required.": "需要已确认的中国市场交易日历。",
         "Exact Eastmoney fund NAV for": "东方财富准确基金净值不可用：",
+        "Exact trusted fund NAV for": "可信准确基金净值不可用：",
         "The market-data provider cannot verify the fund's domestic calendar.": "行情提供方无法验证基金的境内估值日历。",
         "Unable to verify the fund's domestic calendar from metadata:": "无法通过元数据验证基金的境内估值日历：",
         "No rule was created; try again later.": "未创建规则，请稍后重试。",

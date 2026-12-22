@@ -17,7 +17,12 @@ from fund_alert_bot.market_data.index_valuation import (
     MAX_VALUATION_CONTEXT_CHARS,
     ValuationContext,
 )
-from fund_alert_bot.market_data.models import AssetType, RealtimeQuote
+from fund_alert_bot.market_data.models import (
+    CONFIRMED_HISTORY_SOURCES,
+    REALTIME_QUOTE_SOURCES,
+    AssetType,
+    RealtimeQuote,
+)
 from fund_alert_bot.notifications.base import TELEGRAM_TEXT_LIMIT
 from fund_alert_bot.rules._params import THRESHOLD_TOLERANCE, meets_threshold
 from fund_alert_bot.rules.drawdown import MAX_WINDOW_DAYS
@@ -28,8 +33,8 @@ DEFAULT_REARM_MARGIN = 0.02
 _MAX_FIXED_DECIMAL_CHARS = 24
 _MAX_TIERS = 50
 _SYMBOL_PATTERN = re.compile(r"[0-9]{6}")
-_REALTIME_SOURCES = frozenset({"eastmoney", "sina_fallback"})
-_CONFIRMED_HISTORY_SOURCES = frozenset({"akshare_eastmoney"})
+_REALTIME_SOURCES = REALTIME_QUOTE_SOURCES
+_CONFIRMED_HISTORY_SOURCES = CONFIRMED_HISTORY_SOURCES
 
 TIER_STATE_UNTRIGGERED = "UNTRIGGERED"
 TIER_STATE_PENDING = "TRIGGERED_PENDING"
