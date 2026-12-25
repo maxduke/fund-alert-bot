@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import sys
 from datetime import datetime
 from threading import Lock
 from zoneinfo import ZoneInfo
 
+from fund_alert_bot.async_work import run_serialized
 from fund_alert_bot.commands import create_application, publish_bot_command_menu
 from fund_alert_bot.config import load_settings
 from fund_alert_bot.db import (
@@ -166,26 +166,27 @@ def run() -> None:
         scheduler.start()
         LOGGER.info("APScheduler started")
 
-        coverage_warning_fn = getattr(market_calendar, "coverage_warning", None)
-        if callable(coverage_warning_fn):
-            try:
-                calendar_warning = await asyncio.to_thread(coverage_warning_fn)
-            except Exception:
-                LOGGER.exception("Startup trading calendar coverage check failed")
-                calendar_warning = None
-            if calendar_warning:
-                LOGGER.warning("%s", calendar_warning)
+        async def startup_catchup() -> None:
+            coverage_warning_fn = getattr(market_calendar, "coverage_warning", None)
+            if callable(coverage_warning_fn):
                 try:
-                    await notification_service.send_alert(
-                        title="Trading calendar coverage warning",
-                        body=calendar_warning,
+                    calendar_warning = await run_serialized(
+                        work_lock, coverage_warning_fn
                     )
                 except Exception:
-                    LOGGER.exception(
-                        "Failed to deliver trading calendar coverage warning"
-                    )
-
-        async def startup_catchup() -> None:
+                    LOGGER.exception("Startup trading calendar coverage check failed")
+                    calendar_warning = None
+                if calendar_warning:
+                    LOGGER.warning("%s", calendar_warning)
+                    try:
+                        await notification_service.send_alert(
+                            title="Trading calendar coverage warning",
+                            body=calendar_warning,
+                        )
+                    except Exception:
+                        LOGGER.exception(
+                            "Failed to deliver trading calendar coverage warning"
+                        )
             # Materialize missed deductions before settling NAVs and evaluating
             # position-linked gains, so both use the recovered position cost.
             try:
