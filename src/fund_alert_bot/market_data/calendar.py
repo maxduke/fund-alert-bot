@@ -19,6 +19,40 @@ AKSHARE_TRADE_DATE_COLUMNS = ("trade_date", "\u65e5\u671f")
 _CN_TIMEZONE = ZoneInfo("Asia/Shanghai")
 DEFAULT_CALENDAR_FAILURE_COOLDOWN_SECONDS = 300.0
 
+# Official SSE/SZSE weekday closures beyond upstream Sina calendar coverage
+# (上证函〔2026〕4229号). Weekends are always treated as non-trading days.
+_SUPPLEMENTAL_CN_HOLIDAYS_BY_YEAR: dict[int, frozenset[date]] = {
+    2027: frozenset(
+        {
+            # 元旦 (Jan 1 Fri - Jan 3 Sun)
+            date(2027, 1, 1),
+            # 春节 (Feb 5 Fri - Feb 13 Sat)
+            date(2027, 2, 5),
+            date(2027, 2, 8),
+            date(2027, 2, 9),
+            date(2027, 2, 10),
+            date(2027, 2, 11),
+            date(2027, 2, 12),
+            # 清明节 (Apr 3 Sat - Apr 5 Mon)
+            date(2027, 4, 5),
+            # 劳动节 (May 1 Sat - May 5 Wed)
+            date(2027, 5, 3),
+            date(2027, 5, 4),
+            date(2027, 5, 5),
+            # 端午节 (Jun 9 Wed)
+            date(2027, 6, 9),
+            # 中秋节 (Sep 15 Wed)
+            date(2027, 9, 15),
+            # 国庆节 (Oct 1 Fri - Oct 7 Thu)
+            date(2027, 10, 1),
+            date(2027, 10, 4),
+            date(2027, 10, 5),
+            date(2027, 10, 6),
+            date(2027, 10, 7),
+        }
+    ),
+}
+
 
 def _cn_today() -> date:
     return datetime.now(_CN_TIMEZONE).date()
@@ -65,31 +99,73 @@ class CNMarketCalendar:
         was_cached = self._trade_days is not None
         trade_days = self._load_trade_days()
         if self._cache_is_stale_for(check_date):
-            return is_cn_market_weekday(check_date)
+            return _supplemental_or_weekday(check_date)
         if was_cached and trade_days is not None and check_date > max(trade_days):
             trade_days = self._load_trade_days(refresh=True)
         if trade_days is None or check_date > max(trade_days):
-            return is_cn_market_weekday(check_date)
+            return _supplemental_or_weekday(check_date)
         return check_date in trade_days
 
     def confirmed_status(self, check_date: date) -> bool:
-        """Return status only when the loaded calendar covers check_date."""
+        """Return status only when the loaded or supplemental calendar covers date."""
 
         was_cached = self._trade_days is not None
         trade_days = self._load_trade_days()
         if trade_days is None:
+            supplemental = _supplemental_status(check_date)
+            if supplemental is not None:
+                return supplemental
             raise MarketCalendarUnavailableError("CN trade calendar is unavailable.")
         if self._cache_is_stale_for(check_date):
+            supplemental = _supplemental_status(check_date)
+            if supplemental is not None:
+                return supplemental
             raise MarketCalendarUnavailableError(
                 "CN trade calendar refresh is unavailable for the requested date."
             )
         if was_cached and not _covers(trade_days, check_date):
             trade_days = self._load_trade_days(refresh=True)
-        if trade_days is None or not _covers(trade_days, check_date):
-            raise MarketCalendarUnavailableError(
-                f"CN trade calendar does not cover {check_date.isoformat()}."
+        if trade_days is not None and _covers(trade_days, check_date):
+            return check_date in trade_days
+        supplemental = _supplemental_status(check_date)
+        if supplemental is not None:
+            return supplemental
+        raise MarketCalendarUnavailableError(
+            f"CN trade calendar does not cover {check_date.isoformat()}."
+        )
+
+    def coverage_warning(
+        self,
+        *,
+        warn_days: int = 30,
+        today: date | None = None,
+    ) -> str | None:
+        """Return a warning when remaining calendar coverage is below warn_days."""
+
+        current_day = today or self._today_factory()
+        max_covered = _supplemental_coverage_end()
+        if max_covered is None or (max_covered - current_day).days < warn_days:
+            trade_days = self._load_trade_days()
+            if trade_days:
+                provider_max = max(trade_days)
+                max_covered = (
+                    provider_max
+                    if max_covered is None
+                    else max(max_covered, provider_max)
+                )
+        if max_covered is None:
+            return (
+                "CN trade calendar coverage could not be determined because "
+                "no local supplemental schedule exists and Sina failed to load."
             )
-        return check_date in trade_days
+        remaining = (max_covered - current_day).days
+        if remaining < warn_days:
+            return (
+                f"CN trade calendar coverage ends on {max_covered.isoformat()} "
+                f"({remaining} day(s) remaining). Update supplemental holidays "
+                "or confirm upstream Sina calendar publication."
+            )
+        return None
 
     def _load_trade_days(self, *, refresh: bool = False) -> set[date] | None:
         today = self._today_factory()
@@ -168,6 +244,26 @@ class CNMarketCalendar:
 
             self._ak_module = ak
         return self._ak_module
+
+
+def _supplemental_status(check_date: date) -> bool | None:
+    holidays = _SUPPLEMENTAL_CN_HOLIDAYS_BY_YEAR.get(check_date.year)
+    if holidays is None:
+        return None
+    return check_date.weekday() < 5 and check_date not in holidays
+
+
+def _supplemental_or_weekday(check_date: date) -> bool:
+    supplemental = _supplemental_status(check_date)
+    if supplemental is not None:
+        return supplemental
+    return is_cn_market_weekday(check_date)
+
+
+def _supplemental_coverage_end() -> date | None:
+    if not _SUPPLEMENTAL_CN_HOLIDAYS_BY_YEAR:
+        return None
+    return date(max(_SUPPLEMENTAL_CN_HOLIDAYS_BY_YEAR), 12, 31)
 
 
 def is_cn_market_weekday(check_date: date) -> bool:
